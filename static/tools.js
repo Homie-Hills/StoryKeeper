@@ -213,7 +213,18 @@ handle.add = () => {
   $("files").value = "";
   $("files").click();
 };
-handle.pdf = () => download("report", "StoryKeeper-mods.pdf");
+handle.pdf = async () => {
+  const button = q('[data-do="pdf"]');
+  const label = button.innerHTML;
+  button.disabled = true;
+  button.textContent = "Looking up ModDB pages…";
+  try {
+    await download("report", "StoryKeeper-mods.pdf");
+  } finally {
+    button.innerHTML = label;
+    button.disabled = false;
+  }
+};
 handle.remove = (i) => {
   const m = mods[i],
     deps = mods.filter((k) => k.deps.includes(m.id)).map((k) => k.name);

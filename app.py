@@ -17,18 +17,20 @@ from waitress import create_server
 from werkzeug.exceptions import HTTPException
 
 from keeper.files import write_json
+from keeper.moddb import ModDB
 from keeper.report import inventory
 from keeper.server import Manager, launch_command, read
 from keeper.windows import register
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 
 def build_api(m, token, port):
     app = Flask(__name__, static_folder=str(BASE / "static"))
     app.config.update(MAX_CONTENT_LENGTH=256 * 1024**2, MAX_FORM_PARTS=100)
     address = "127.0.0.1:" + str(port)
+    moddb = ModDB(m.home)
 
     @app.before_request
     def authenticate():
@@ -140,7 +142,10 @@ def build_api(m, token, port):
     @app.get("/api/report")
     def report():
         with m.lock:
-            data = inventory(m.summary(0)["name"], m.lib.mods())
+            title, mods = m.summary(0)["name"], m.lib.mods()
+        # Keep network I/O outside the game process and scheduler lock.
+        links, status = moddb.lookup(mods)
+        data = inventory(title, mods, links, status)
         return send_file(
             io.BytesIO(data),
             mimetype="application/pdf",

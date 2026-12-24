@@ -16,7 +16,10 @@ for face, file in [("Body", "Vera.ttf"), ("Bold", "VeraBd.ttf")]:
     pdfmetrics.registerFont(TTFont(face, str(FONTS / file)))
 
 
-def inventory(title, mods):
+def inventory(title, mods, links=None, status="none"):
+    links = links or {}
+    targets = [links.get(m["id"].casefold()) if m.get("id") else None for m in mods]
+    linked = sum(bool(url) for url in targets)
     out = io.BytesIO()
     pdf = Canvas(out, pagesize=A4)
     pdf.setTitle("Installed mods | " + title)
@@ -25,6 +28,15 @@ def inventory(title, mods):
     ink = "#192f2a"
     muted = "#586862"
     accent = "#ac4827"
+    teal = "#09665b"
+    if status == "offline":
+        legend = "ModDB unavailable    /    No cached links. Export again when online."
+    elif linked:
+        legend = f"ModDB    /    Click an underlined name to open its project page    /    {linked} of {len(mods)} linked"
+    else:
+        legend = "ModDB    /    No matching project pages"
+    if status == "stale":
+        legend += "    /    Cached catalog"
 
     def rect(x, y, width, height, color):
         pdf.setFillColor(HexColor(color))
@@ -43,6 +55,7 @@ def inventory(title, mods):
         pdf.setFillColor(HexColor(color))
         pdf.setFont(face, size)
         pdf.drawString(x, h - y, v)
+        return pdfmetrics.stringWidth(v, face, size)
 
     pages = max(1, (len(mods) + 18) // 19)
     for n in range(pages):
@@ -67,7 +80,11 @@ def inventory(title, mods):
             if j % 2 == 0:
                 rect(36, y, w - 72, 33, "#f1f5f1")
             line(44, y + 20, n * 19 + j + 1, 8, muted)
-            line(73, y + 14, m["name"], 9, ink, True, 208)
+            url = targets[n * 19 + j]
+            width = line(73, y + 14, m["name"], 9, teal if url else ink, True, 208)
+            if url:
+                rect(73, y + 16, width, 0.45, teal)
+                pdf.linkURL(url, (72, h - y - 18, 74 + width, h - y - 3), thickness=0)
             line(73, y + 26, m["id"] or m["file"], 7.4, muted, False, 208)
             for x, k, width in [(292, "version", 73), (370, "side", 64)]:
                 line(x, y + 20, m.get(k) or "—", 8, ink, False, width)
@@ -87,9 +104,7 @@ def inventory(title, mods):
         if not mods:
             line(44, 179, "No installed mod files.", 10, muted)
         rect(36, 790, w - 72, 1, "#d6dfdb")
-        line(
-            36, 810, "Vintage Story    /    Mod files in the selected profile", 8, muted
-        )
+        line(36, 810, legend, 8, muted, width=439)
         line(486, 810, f"Page {n + 1} of {pages}", 8, ink, True)
         pdf.showPage()
     pdf.save()

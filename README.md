@@ -36,6 +36,12 @@ In **Wrapper settings**, select **When Windows starts**, check **Start the game 
 
 Schedules follow the **host computer's local time**, independent of the in-game calendar. They run only while StoryKeeper is running. Missed jobs over 90 seconds late are skipped. A conflicting job can be skipped during a backup or restart. The last result is shown beside each schedule. A requested action is a dispatch record. Check console output and backup files for completion.
 
+### Clickable PDF inventories
+
+Choose **Mod manager → Export PDF**. Underlined names open their Vintage Story ModDB project pages. The footer shows how many entries are linked. Files without an ID and mods without a unique public match stay plain text.
+
+StoryKeeper downloads the [public ModDB catalog](https://mods.vintagestory.at/api/mods) on the first export with mod IDs. Matching happens locally using the IDs in `modinfo.json`. No installed mod list, profile name or files are sent. The wrapper keeps a compact index in `moddb-index.json` in its settings directory and refreshes it on export after 24 hours. If the API is unreachable, the export uses the last available index. With no cache, it still generates a readable inventory. Export again when online to refresh the links.
+
 ### Editing safely
 
 The file list scans `ModConfig` recursively. JSON and JSON5 objects and arrays generate switches, numbers, text fields and available choices. Simple INI, CFG and CONF assignments also generate controls. Source mode handles structural changes, unusual syntax and other supported text files, including YAML and TOML. Use UTF-8 files up to 12 MiB. Saving JSON5 field edits converts comments and formatting to plain JSON. Use source mode to retain comments.
@@ -68,7 +74,7 @@ python app.py --profile "/path/to/Profile" --game "/path/to/Vintagestory"
 The optional flags are `--home` for a private settings directory, `--port` for a different dashboard port, `--no-browser` to print the local link, `--background` to suppress it, and `--start` to launch the game on startup. Use a separate home, dashboard port, game port and profile for each instance. An initial game path can also be supplied through `VS_GAME`. Task Scheduler integration is Windows-only.
 
 ```sh
-python -m pip install pytest
+python -m pip install pytest pypdf
 python -m pytest -q
 # Build the standalone ZIP on Windows x64
 python -m pip install pyinstaller==6.22.3
