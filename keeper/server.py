@@ -40,6 +40,7 @@ def read(path, default):
 class Manager:
     def __init__(self, home, profile, game):
         self.home = home
+        self.fleet = None
         self.lock = threading.RLock()
         self.logs = deque(maxlen=1800)
         self.sequence = 0
@@ -75,6 +76,8 @@ class Manager:
         self.output("[StoryKeeper] " + msg)
 
     def ensure_idle(self):
+        if self.shutting:
+            raise ValueError("Server disconnected or wrapper closing.")
         if self.status != "offline" or self.busy:
             raise ValueError(
                 "Stop the server and wait for active operations to finish first."
@@ -113,8 +116,6 @@ class Manager:
 
     def start(self):
         self.ensure_idle()
-        if self.shutting:
-            raise ValueError("Wrapper is closing.")
         if not (self.profile / "serverconfig.json").is_file():
             raise ValueError("Choose an existing server data folder in Setup.")
         cfg = read(self.profile / "serverconfig.json", {})
@@ -128,6 +129,20 @@ class Manager:
         except psutil.AccessDenied:
             pass
         args = launch_command(self.game, self.profile)
+        if self.fleet:
+            save = (
+                cfg.get("WorldConfig", {}).get("SaveFileLocation")
+                or "Saves/default.vcdbs"
+            )
+            self.fleet.reserve(self, port, (self.profile / save).resolve())
+        try:
+            return self._launch(args)
+        except Exception:
+            if self.fleet and not self.proc:
+                self.fleet.release(self)
+            raise
+
+    def _launch(self, args):
         p = subprocess.Popen(
             args,
             cwd=self.game,
@@ -181,6 +196,8 @@ class Manager:
             again = self.status == "restarting" and code == 0 and not self.shutting
             self.status = "offline"
             self.proc = self.cpu = None
+            if self.fleet:
+                self.fleet.release(self)
             self.busy = None
             self.notice(f"Server exited · code {code}")
             if again:

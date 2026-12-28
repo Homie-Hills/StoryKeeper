@@ -17,20 +17,27 @@ from waitress import create_server
 from werkzeug.exceptions import HTTPException
 
 from keeper.files import write_json
+from keeper.fleet import Fleet, directory, game_path, game_version
+from keeper.importer import Plan, parse_list
 from keeper.moddb import ModDB
 from keeper.report import inventory
-from keeper.server import Manager, launch_command, read
+from keeper.server import Manager, read
 from keeper.windows import register
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 
 
-def build_api(m, token, port):
+def build_api(manager, token, port):
+    fleet = manager if isinstance(manager, Fleet) else Fleet(manager)
+
+    def selected():
+        return fleet.get(request.headers.get("X-Server"))
+
     app = Flask(__name__, static_folder=str(BASE / "static"))
     app.config.update(MAX_CONTENT_LENGTH=256 * 1024**2, MAX_FORM_PARTS=100)
     address = "127.0.0.1:" + str(port)
-    moddb = ModDB(m.home)
+    moddb = ModDB(fleet.home)
 
     @app.before_request
     def authenticate():
@@ -71,76 +78,137 @@ def build_api(m, token, port):
 
     @app.get("/api/state")
     def summary():
-        return jsonify(m.summary(int(request.args.get("after", 0))))
+        m = selected()
+        data = m.summary(int(request.args.get("after", 0)))
+        data.update(
+            id=m.state.name,
+            servers=fleet.listing(),
+            gameVersion=game_version(m.game),
+            source=str(Path(os.environ.get("APPDATA", Path.home())) / "Vintagestory"),
+            installing=fleet.creating,
+        )
+        return jsonify(data)
 
     @app.post("/api/setup")
     def setup():
         body = request.get_json()
-        with m.lock:
-            m.ensure_idle()
-            p = Path(body["profile"].strip().strip('"')).expanduser().resolve()
-            if (p / "Profile/serverconfig.json").is_file() and not (
-                p / "serverconfig.json"
-            ).is_file():
-                p = p / "Profile"
-            if not (p / "serverconfig.json").is_file():
-                raise ValueError(
-                    "Choose the directory containing serverconfig.json, or its pack root."
-                )
-            if not isinstance(read(p / "serverconfig.json", {}), dict):
-                raise ValueError("Invalid serverconfig.json")
-            g = Path(body["game"].strip().strip('"')).expanduser().resolve()
-            if g.is_file():
-                g = g.parent
-            launch_command(g, p)
-            m.activate(p, g)
-            cfg = read(m.home / "setup.json", {})
-            write_json(
-                m.home / "setup.json", {**cfg, "profile": str(p), "game": str(g)}
-            )
-        return jsonify(message="Profile connected")
+        key = fleet.connect(directory(body["profile"]), game_path(body["game"]))
+        return jsonify(message="Profile connected", id=key)
+
+    @app.get("/api/servers/port")
+    def free_port():
+        return jsonify(port=fleet.next_port())
+
+    @app.post("/api/servers/create")
+    def create():
+        key = fleet.create(request.get_json())
+        return jsonify(id=key, message="Server created")
+
+    @app.post("/api/servers/forget")
+    def forget():
+        return jsonify(id=fleet.forget(request.get_json()["id"]))
 
     @app.post("/api/startup")
     def startup():
         body = request.get_json()
-        with m.lock:
-            mode, auto = body["mode"], bool(body["auto"])
-            if mode != "off" and not (m.profile / "serverconfig.json").is_file():
-                raise ValueError("Connect a server profile first.")
-            task = register(m.home, mode, auto)
-            cfg = read(m.home / "setup.json", {})
-            cfg["startup"] = dict(mode=mode, auto=auto, task=task)
-            write_json(m.home / "setup.json", cfg)
+        with fleet.lock:
+            mode = body["mode"]
+            targets = (
+                body.get("targets", [selected().state.name])
+                if body["auto"] and mode != "off"
+                else []
+            )
+            if not isinstance(targets, list) or (
+                mode != "off" and body["auto"] and not targets
+            ):
+                raise ValueError("Select a server to start.")
+            for key in targets:
+                if (
+                    not key
+                    or not (fleet.get(key).profile / "serverconfig.json").is_file()
+                ):
+                    raise ValueError("Choose an available server.")
+            task = register(fleet.home, mode, bool(targets))
+            fleet.save(
+                startup=dict(
+                    mode=mode,
+                    auto=bool(targets),
+                    task=task,
+                    targets=list(dict.fromkeys(targets)),
+                )
+            )
         return jsonify(message="Windows startup preference saved")
 
     @app.post("/api/action")
     def action():
         data = request.get_json()
-        return jsonify(message=m.action(data["action"], data.get("command", "")))
+        return jsonify(
+            message=selected().action(data["action"], data.get("command", ""))
+        )
 
     @app.post("/api/exit")
     def exit_app():
-        with m.lock:
-            if m.proc or m.busy:
-                raise ValueError(
-                    "Stop the server and wait for backups to finish before exiting."
-                )
-            m.shutting = True
-            threading.Timer(0.5, m.done.set).start()
+        fleet.request_exit()
         return jsonify(message="StoryKeeper closed. You can close this tab.")
+
+    @app.post("/api/moddb/check")
+    def check_list():
+        m = selected()
+        with m.lock:
+            m.ensure_idle()
+            if not (m.profile / "serverconfig.json").is_file():
+                raise ValueError("Connect a server first.")
+            previous = getattr(m, "plan", None)
+            if previous:
+                if previous.status == "checking":
+                    raise ValueError("A list is already being checked.")
+            plan = Plan(m, parse_list(request.get_json()["text"]))
+            if previous:
+                previous.discard()
+            m.plan = plan
+            threading.Thread(target=m.plan.run, daemon=True).start()
+            return jsonify(m.plan.public())
+
+    @app.get("/api/moddb/status")
+    def check_status():
+        plan = getattr(selected(), "plan", None)
+        return jsonify(plan.public() if plan else None)
+
+    @app.post("/api/moddb/cancel")
+    def discard():
+        m = selected()
+        with m.lock:
+            plan = getattr(m, "plan", None)
+            if plan and plan.token == request.get_json()["token"]:
+                plan.discard()
+                m.plan = None
+        return jsonify(message="Discarded")
+
+    @app.post("/api/moddb/install")
+    def install_plan():
+        m = selected()
+        with m.lock:
+            if not getattr(m, "plan", None):
+                raise ValueError("Check the list first.")
+            count = m.plan.commit(request.get_json()["token"])
+            m.plan = None
+        return jsonify(message=f"Installed {count} mod file(s)")
 
     @app.post("/api/jobs")
     def jobs():
+        m = selected()
         m.job(request.get_json())
         return jsonify(message="Schedule updated")
 
     @app.get("/api/mods")
     def mods():
+        m = selected()
         with m.lock:
             return jsonify(m.lib.mods())
 
     @app.get("/api/report")
     def report():
+        m = selected()
         with m.lock:
             title, mods = m.summary(0)["name"], m.lib.mods()
         # Keep network I/O outside the game process and scheduler lock.
@@ -155,6 +223,7 @@ def build_api(m, token, port):
 
     @app.post("/api/mods")
     def install():
+        m = selected()
         files = [(f.filename, f.read()) for f in request.files.getlist("files")]
         with m.lock:
             m.ensure_idle()
@@ -166,6 +235,7 @@ def build_api(m, token, port):
 
     @app.post("/api/remove")
     def remove():
+        m = selected()
         data = request.get_json()
         with m.lock:
             m.ensure_idle()
@@ -175,16 +245,19 @@ def build_api(m, token, port):
 
     @app.get("/api/configs")
     def configs():
+        m = selected()
         with m.lock:
             return jsonify(m.lib.configs())
 
     @app.get("/api/config")
     def config():
+        m = selected()
         with m.lock:
             return jsonify(m.lib.config(request.args["name"]))
 
     @app.post("/api/config")
     def save():
+        m = selected()
         data = request.get_json()
         with m.lock:
             m.ensure_idle()
@@ -194,6 +267,7 @@ def build_api(m, token, port):
 
     @app.get("/api/backup")
     def download():
+        m = selected()
         with m.lock:
             match = next(
                 (
@@ -273,7 +347,7 @@ def run():
     )
     if game.is_file():
         game = game.parent
-    manager = Manager(home, profile, game)
+    manager = Fleet(Manager(home, profile, game))
     token = secrets.token_urlsafe(32)
     link = url + "#" + token
     svc = create_server(
@@ -283,8 +357,7 @@ def run():
         threads=6,
         max_request_body_size=268435456,
     )
-    cfg.update(port=port, profile=str(profile), game=str(game))
-    write_json(home / "setup.json", cfg)
+    manager.save(port=port)
     write_json(
         session,
         dict(pid=os.getpid(), started=psutil.Process().create_time(), link=link),
@@ -295,12 +368,7 @@ def run():
         )
         if not args.no_browser:
             webbrowser.open(link)
-    threading.Thread(target=manager.loop, daemon=True).start()
-    if args.start:
-        try:
-            manager.action("start")
-        except Exception as exc:
-            manager.notice("Automatic start failed · " + str(exc))
+    manager.run(args.start)
     signal.signal(signal.SIGTERM, lambda *_: manager.done.set())
     try:
         while not manager.done.is_set():

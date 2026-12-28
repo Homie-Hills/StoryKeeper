@@ -1,22 +1,32 @@
 # StoryKeeper
 
-A local Vintage Story dedicated server dashboard by Homie Hills. Run the game, schedule console events, edit generated mod settings, and keep backups from one browser tab. The Windows download includes the wrapper and its Python runtime. Supply your own game installation and server data.
+A local Vintage Story dedicated server dashboard by Homie Hills. Manage several servers, schedule console events, install mods, edit settings and keep backups. The Windows download includes the wrapper and its Python runtime. Supply your own game installation.
 
 [Windows releases](https://github.com/Homie-Hills/StoryKeeper/releases) · [Report an issue](https://github.com/Homie-Hills/StoryKeeper/issues)
 
 ## First start on Windows x64
 
-1. Install the matching Vintage Story server. Start with a dedicated data directory containing `serverconfig.json`. If you use a server pack, extract it and complete its setup first. Back up the profile and stop any running copy.
-2. Extract the StoryKeeper release ZIP into a permanent local folder outside the profile. Run **StoryKeeper.exe**. It opens a private local dashboard in your default browser.
-3. Under **Wrapper settings**, paste the server profile path or the parent of a folder named `Profile`. Enter the folder containing `VintagestoryServer.exe`. Choose **Connect profile**.
-4. Check **Server settings** for the game address, authentication, whitelist and world name. Choose **Start server**. Watch **Live console** for readiness. The wrapper passes `--dataPath` to the game. It does not run pack scripts, download games or change firewall rules.
-5. Stop the server after its first run and select **Rescan** in **Mod settings** to see newly generated files. Closing the browser leaves StoryKeeper running. Open the EXE again to reconnect. To exit completely, stop the game and use **Wrapper settings → Exit StoryKeeper**.
+1. Install Vintage Story and extract StoryKeeper into a permanent folder. Open **StoryKeeper.exe** to launch the private dashboard.
+2. Choose **Servers → Create new server**. Enter a name and a new or empty destination such as `D:\Servers\Pine Valley`. The source defaults to `%APPDATA%\Vintagestory`. Change it if you installed elsewhere. StoryKeeper proposes an available port.
+3. Choose **Create server**. Allow about 1 GB per server plus space for worlds and backups. StoryKeeper copies the runtime, libraries, built-in game modules and assets into `Server`. It runs the copied executable with `--genconfig` and uses a [dedicated data path](https://wiki.vintagestory.at/Setting_up_a_Multiplayer_Server#Dedicated_Servers_on_Windows) called `Profile`. Your single-player data stays separate. Game updates do not automatically change these copies.
+4. Review **Server settings** and install mods before first launch. New servers start offline with local access only on `127.0.0.1`. Player authentication is enabled. Public advertising and UPnP are off. Hosting for other machines requires separate network and access configuration. StoryKeeper leaves your firewall alone.
+5. Choose **Start server**. Watch **Live console** for readiness. Stop the server after first launch and use **Rescan** in **Mod settings** to see newly generated files.
 
-Use one wrapper per profile. Avoid running a pack launcher or game updater on the same profile at the same time. A server listening on `127.0.0.1` accepts only local players. Configure access independently according to your hosting plan.
+### Existing servers and upgrades
+
+Use **Servers → Connect existing** for a data folder with `serverconfig.json` or its parent containing `Profile`. Select the corresponding game folder or server executable. Finish any pack setup first. StoryKeeper does not execute pack scripts.
+
+Upgrading from 0.1.x? Stop the game and choose **Wrapper settings → Exit StoryKeeper** before opening the new executable. Your existing profile, schedules and backups stay available under the same Windows account. Launching a second copy while the old one is running reopens the old dashboard. Re-save any Windows startup task if you move the executable.
+
+### Running several servers
+
+Use **Servers** to create or connect more servers. Each needs its own profile, save and port. Use the cards to start or stop individual servers. The header selector changes the server for the current tab. Other servers and their schedules keep running. The dashboard blocks concurrent launches on the same port or save file. Allocate enough memory for each active world.
+
+The × on a stopped server disconnects it from the dashboard and keeps its files. Disable its schedules and remove it from startup first. Closing a tab leaves StoryKeeper running. To close the wrapper, stop all servers and select **Wrapper settings → Exit StoryKeeper**.
 
 ## Start with Windows
 
-In **Wrapper settings**, select **When Windows starts**, check **Start the game server automatically**, and choose **Save startup settings**. Leave the box clear for the dashboard and scheduler alone. **When I sign in** is available for interactive sessions. **Manually** removes the corresponding task when saved.
+In **Wrapper settings**, select **When Windows starts**, check **Start servers automatically**, select the servers and choose **Save startup settings**. Leave the box clear for the dashboard and scheduler alone. **When I sign in** is available for interactive sessions. **Manually** removes the corresponding task when saved.
 
 - Boot mode uses a Windows Task Scheduler startup trigger with a 45-second delay under your current account at limited privilege. It uses [S4U](https://learn.microsoft.com/en-us/windows/win32/taskschd/principal-logontype). Use local, unencrypted paths. Mapped drives and authenticated network resources may be unavailable. Test terrain downloads and network-dependent mods under the chosen account.
 - Windows may require an administrator to register a boot trigger. If refused, exit the wrapper completely and reopen once as administrator under the same account to save the task. Exit again before starting the game with normal privileges. Avoid running untrusted mods with admin rights.
@@ -29,12 +39,28 @@ In **Wrapper settings**, select **When Windows starts**, check **Start the game 
 | Overview | Start, stop, gracefully restart, save and back up. CPU and memory refer to the game process. Readiness and save notifications use English server log messages. |
 | Live console | Filter output, follow new messages and recall sent commands with the arrow keys. Commands run in Vintage Story. |
 | Schedules | Start, stop, save, restart, back up or run up to 20 game commands in order. Run once, at a minute interval or on selected weekdays. Use a separate earlier announcement for a restart warning. |
-| Mod manager | Drop trusted ZIPs or browse for them, search the inventory, export a PDF and remove files. Check dependencies and update player copies separately. |
+| Mod manager | Paste ModDB links, install required dependencies, drop local ZIPs, search, export a PDF and remove files. |
 | Mod settings | Search nested settings by key, value and section. Use Changes to review edits. |
 | Server settings | Edit serverconfig.json and servermagicnumbers.json when present. World options come from the game and installed mods where available. |
 | Backups | Download world and profile backups. Monitor free disk space and keep a separate off-machine copy. |
 
 Schedules follow the **host computer's local time**, independent of the in-game calendar. They run only while StoryKeeper is running. Missed jobs over 90 seconds late are skipped. A conflicting job can be skipped during a backup or restart. The last result is shown beside each schedule. A requested action is a dispatch record. Check console output and backup files for completion.
+
+### Importing ModDB links
+
+Stop the target server and choose **Mod manager → Paste ModDB links**. Paste one project URL or a list, including Markdown links. For example, try these two projects together.
+
+```text
+https://mods.vintagestory.at/theworkingclasses
+https://mods.vintagestory.at/show/mod/26142
+```
+
+Choose **Check list**. StoryKeeper contacts ModDB for its catalog, individual projects and files. These requests reveal the requested projects to ModDB. Downloads are staged outside the game. Review the versions and links, then click **Install** once for the batch.
+
+- StoryKeeper detects the selected game's version. It prioritizes exact tags, then earlier patches of the same major and minor version. Within each group it prefers stable releases. Amber tags indicate earlier patches. A matching tag cannot guarantee runtime compatibility.
+- Dependencies come from each archive's root `modinfo.json`. StoryKeeper follows them recursively, deduplicates IDs and checks minimum versions. The game supplies the built-in game, creative and survival modules. Check optional and undocumented requirements manually.
+- Installed IDs are preserved. A missing or ambiguous dependency, incompatible installed version, client-only project or failed ZIP check blocks the batch. Edit the links or resolve the conflict and check again.
+- Allow up to 200 projects including dependencies, 256 MiB per archive and 768 MiB per batch. Install trusted projects only. Server changes do not update external pack manifests or player ZIPs.
 
 ### Clickable PDF inventories
 
@@ -48,7 +74,7 @@ The file list scans `ModConfig` recursively. JSON and JSON5 objects and arrays g
 
 Save only while stopped. A changed-on-disk check protects against stale edits. StoryKeeper keeps pre-edit copies under `revisions` in the profile's wrapper storage directory. Restore by copying a revision over the corresponding file with the game stopped. Mod-specific rules may still reject values. Creation options do not rewrite an existing save or regenerate explored terrain.
 
-ZIP installs require root-level `modinfo.json` and unique mod IDs. The request limit is 256 MiB. ZIP validation does not establish that a mod is safe. Mods can run code with the host account's privileges. The manager inventories ZIPs and loose DLLs in the profile's Mods folder. Removal moves the selected file into `removed` for recovery. There is no client distribution or automatic dependency installation.
+ZIP installs require root-level `modinfo.json` and unique mod IDs. The request limit is 256 MiB. ZIP validation does not establish that a mod is safe. Mods can run code with the host account's privileges. The manager inventories ZIPs and loose DLLs in the profile's Mods folder. Removal moves the selected file into `removed` for recovery. Automatic dependency checks apply to ModDB imports. Local ZIP uploads remain manual.
 
 ### Backups and recovery
 
@@ -71,7 +97,7 @@ python -m pip install -r requirements.txt
 python app.py --profile "/path/to/Profile" --game "/path/to/Vintagestory"
 ```
 
-The optional flags are `--home` for a private settings directory, `--port` for a different dashboard port, `--no-browser` to print the local link, `--background` to suppress it, and `--start` to launch the game on startup. Use a separate home, dashboard port, game port and profile for each instance. An initial game path can also be supplied through `VS_GAME`. Task Scheduler integration is Windows-only.
+The optional flags are `--home` for a private settings directory, `--port` for a different dashboard port, `--no-browser` to print the local link, `--background` to suppress it, and `--start` to launch the selected startup servers or the default server. One dashboard can manage multiple profiles. An initial game path can also be supplied through `VS_GAME`. Task Scheduler integration is Windows-only.
 
 ```sh
 python -m pip install pytest pypdf

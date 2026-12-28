@@ -42,6 +42,7 @@ const screens = {
   mods: ["Mod manager", "box"],
   config: ["Mod settings", "sliders"],
   server: ["Server settings", "server"],
+  servers: ["Servers", "server"],
   setup: ["Wrapper settings", "gear"],
 };
 const button = (label, what, ic = "", cls = "", attr = "") =>
@@ -106,8 +107,10 @@ function toast(msg, error = false) {
   clearTimeout(timer);
   timer = setTimeout(() => ($("toast").hidden = true), error ? 8000 : 4000);
 }
-async function api(path, body, file = false) {
+let serverId = sessionStorage.getItem("server:" + token) || "";
+async function api(path, body, file = false, target = serverId) {
   const opt = { headers: { "X-StoryKeeper": token } };
+  if (target) opt.headers["X-Server"] = target;
   if (body !== undefined) {
     opt.method = "POST";
     if (body instanceof FormData) opt.body = body;
@@ -119,6 +122,10 @@ async function api(path, body, file = false) {
   const r = await fetch("/api/" + path, opt);
   if (!r.ok) {
     const msg = (await r.json().catch(() => ({}))).error || "Request failed";
+    if (msg.startsWith("Unknown server.") && path.startsWith("state?") && serverId) {
+      sessionStorage.removeItem("server:" + token);
+      location.reload();
+    }
     throw Error(msg);
   }
   if (file) return r.blob();
@@ -157,13 +164,14 @@ function ask(title, body, action, fn, danger = false) {
 }
 function nav() {
   $("links").innerHTML = Object.entries(screens)
-    .slice(0, -1)
+    .slice(0, -2)
     .map(
       ([id, [title, k]], i) =>
         (i === 0 ? "<small>OPERATIONS</small>" : i === 4 ? "<small>CONFIGURATION</small>" : "") +
         `<button data-go="${id}">${icon(k)}${title}${id == "mods" ? '<span id="modcount"></span>' : ""}</button>`,
     )
     .join("");
+  $("fleetLink").innerHTML = icon("server") + "Servers" + '<span id="fleetNum"></span>';
   $("gear").innerHTML = icon("gear") + "Wrapper settings";
 }
 async function refreshLists() {
@@ -183,6 +191,10 @@ async function refresh() {
     if (state && state.status !== r.status && ["online", "offline"].includes(r.status))
       await refreshLists();
     state = r;
+    serverId = r.id;
+    sessionStorage.setItem("server:" + token,serverId);
+    renderSwitcher();
+    if (page==="servers" && $("serverCards")) renderServers();
     seq = r.seq;
     logs = logs.concat(r.logs).slice(-1200);
     $("connection").innerHTML =
@@ -211,6 +223,7 @@ function go(dest) {
   $("page").innerHTML = "";
   window.scrollTo(0, 0);
   ({
+    servers: serversView,
     home: homeView,
     console: consoleView,
     backups: backupView,
@@ -265,7 +278,7 @@ function dashboard() {
   $("overview").innerHTML =
     `<div class="hero"><div class="badge"><span class="dot ${status}"></span>${esc(busy || pretty(status))}</div>
  <h1>${esc(configured ? name : "Welcome to StoryKeeper")}</h1><p>${configured ? esc(world) + " &nbsp; · &nbsp; " + esc(ip) + ":" + esc(port) : "Connect your Vintage Story server profile to get started."}</p>
- <div class="tools">${configured ? controls() : button("Connect server", "setup", "arrow", "sun")}</div></div>
+ <div class="tools">${configured ? controls() : button("Create new server", "newserver", "plus", "sun") + button("Connect existing", "setup", "folder")}</div></div>
  <div class="metrics">${cards.map(([k, label, value]) => `<div class="metric"><div>${icon(k)}${label}</div><b>${esc(value)}</b></div>`).join("")}</div>`;
   const soon = jobs
     .filter((j) => j.enabled)

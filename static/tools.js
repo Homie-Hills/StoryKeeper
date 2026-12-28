@@ -146,11 +146,12 @@ function modView() {
     heading(
       "Mod manager",
       "Installed ZIPs and assemblies in this server’s Mods folder.",
-      button("Export PDF", "pdf", "download") + button("Add mods", "add", "plus", "primary"),
+      button("Export PDF", "pdf", "download") + button("Paste ModDB links", "paste", "plus", "primary"),
     ) +
-    `<input id="files" type="file" accept=".zip" multiple hidden><button class="drop" id="drop" data-do="add">${icon("upload")}<span><b>Drop mod ZIPs here</b> or browse files<small>Install trusted files only. Mods can execute code on the host.</small></span></button>
+    `<div id="importPanel" hidden></div><input id="files" type="file" accept=".zip" multiple hidden><button class="drop" id="drop" data-do="add">${icon("upload")}<span><b>Drop mod ZIPs here</b> or browse files<small>Install trusted files only. Mods can execute code on the host.</small></span></button>
  <div class="toolbar">${search("modSearch", "Search mods or authors")}<select id="side" aria-label="Filter by side">${options({ all: "All sides", Universal: "Universal", Server: "Server", Client: "Client", Unknown: "Unknown" }, modFilter)}</select><b id="shown"></b></div>
  <div class="panel table" id="modRows"></div><p class="muted">Keep player copies and any separate pack manifests in sync. Changes here affect this server’s Mods folder only.</p>`;
+  resumePlan();
   $("modSearch").oninput = modRows;
   $("side").onchange = (e) => {
     modFilter = e.target.value;
@@ -249,9 +250,9 @@ function setupView() {
     heading(
       "Wrapper settings",
       "Manage the local server process and startup behavior.",
-      button("Exit StoryKeeper", "exit", "close"),
+      button("Create new server", "newserver", "plus", "primary")+button("Exit StoryKeeper", "exit", "close"),
     ) +
-    `<div class="settingsgrid"><article class="panel form"><h2>${icon("folder")}Server paths</h2>
+    `<div class="settingsgrid"><article class="panel form"><h2>${icon("folder")}Connect existing server</h2>
  <p>Use a dedicated profile with its own serverconfig.json. Stop other copies of the server before connecting.</p>
  <label>Server profile or pack folder<input id="profile" value="${esc(state.configured ? state.profile : "")}" placeholder="Path to Profile"></label>
  <label>Vintage Story installation<input id="game" value="${esc(state.game)}"></label>
@@ -261,12 +262,14 @@ function setupView() {
  <p>Start StoryKeeper in the background with Task Scheduler. Open StoryKeeper again to view its dashboard.</p>
  <fieldset ${!state.windows ? "disabled" : ""}>
  <label>Start StoryKeeper<select id="startup">${options({ off: "Manually", boot: "When Windows starts", login: "When I sign in" }, startup.mode || "off")}</select></label>
- <label class="check"><input type="checkbox" id="auto" ${startup.auto ? "checked" : ""}> Start the game server automatically</label>
+ <label class="check"><input type="checkbox" id="auto" ${startup.auto ? "checked" : ""}> Start servers automatically</label>
+ <div id="bootServers">${state.servers.map(s=>`<label class="check"><input type="checkbox" name="boot" value="${esc(s.id)}" ${(startup.targets||[state.id]).includes(s.id)?"checked":""}> ${esc(s.name)} · ${esc(s.port)}</label>`).join("")}</div>
  <p id="bootHelp"></p>${button("Save startup settings", "startup", "save", "primary")}</fieldset>
  ${state.windows ? "" : "<small>Task Scheduler is available on Windows hosts only.</small>"}</article></div>`;
   $("startup").onchange = () => {
     const mode = $("startup").value;
     $("auto").disabled = mode === "off";
+    $("bootServers").hidden = mode==="off" || !$("auto").checked;
     $("bootHelp").textContent =
       mode === "boot"
         ? "Starts 45 seconds after boot. Use local paths. Registration may need administrator approval. Passwordless tasks have limited network access."
@@ -274,6 +277,7 @@ function setupView() {
           ? "Runs in your Windows user session after sign-in."
           : "No automatic start. Saving removes this instance’s task.";
   };
+  $("auto").onchange=$("startup").onchange;
   $("startup").onchange();
 }
 handle.exit = () =>
@@ -290,15 +294,11 @@ handle.exit = () =>
   );
 handle.connect = async () => {
   const r = await api("setup", { profile: $("profile").value, game: $("game").value });
-  seq = 0;
-  logs = [];
-  await refresh();
-  await refreshLists();
-  go("home");
-  toast(r.message);
+  selectServer(r.id);
 };
 handle.startup = async () => {
   const r = await api("startup", {
+    targets: qa('input[name="boot"]:checked').map(el=>el.value),
     mode: $("startup").value,
     auto: $("auto").checked && !$("auto").disabled,
   });
@@ -330,7 +330,7 @@ async function init() {
   try {
     await refresh();
     await refreshLists();
-    go(state.configured ? "home" : "setup");
+    go(state.configured ? "home" : "servers");
     pollTimer = setInterval(refresh, 2500);
   } catch (e) {
     $("page").innerHTML =

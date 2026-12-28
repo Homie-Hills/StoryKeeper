@@ -131,6 +131,7 @@ def mod_info(source):
             if isinstance(authors, list)
             else str(authors),
             deps=list(deps) if isinstance(deps, dict) else [],
+            requirements=deps if isinstance(deps, dict) else None,
             description=str(info.get("description") or ""),
         )
 
@@ -223,8 +224,26 @@ class Library:
             ids.add(mid)
             names.add(name.lower())
             batch.append((path, data))
-        for path, data in batch:
-            atomic(path, data)
+        # Write all contents first. Linking an already complete file will never
+        # overwrite an archive another process placed there during validation.
+        created = []
+        with tempfile.TemporaryDirectory(
+            dir=folder.parent, prefix=".install-"
+        ) as staging:
+            for path, data in batch:
+                (Path(staging) / path.name).write_bytes(data)
+            try:
+                for path, _ in batch:
+                    tmp = Path(staging) / path.name
+                    if os.name == "nt":
+                        tmp.rename(path)
+                    else:
+                        os.link(tmp, path)
+                    created.append(path)
+            except Exception:
+                for path in created:
+                    path.unlink(missing_ok=True)
+                raise
         return len(batch)
 
     def remove(self, name, stamp):

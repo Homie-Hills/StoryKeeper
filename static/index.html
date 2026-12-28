@@ -15,16 +15,18 @@
           <img alt="" width="40" height="40" src="/static/mark.svg" />
           <div>StoryKeeper<small>VINTAGE STORY</small></div>
         </div>
+        <button id="fleetLink" data-go="servers">Servers</button>
         <nav id="links"></nav>
         <div class="foot">
           <button data-go="setup" id="gear">Wrapper settings</button>
-          <div>HOMIE HILLS <span>v0.1.1</span></div>
+          <div>HOMIE HILLS <span>v0.2.0</span></div>
         </div>
       </aside>
       <main>
         <header>
           <button class="icon mobile" id="hamburger" aria-label="Navigation">☰</button>
           <div id="crumb">Server manager</div>
+          <select id="switcher" aria-label="Current server" hidden></select>
           <div id="connection">Connecting…</div>
         </header>
         <section id="page"><p class="muted">Connecting to StoryKeeper…</p></section>
@@ -34,6 +36,7 @@
     <dialog id="modal"><div id="content"></div></dialog>
     <script src="/static/app.js"></script>
     <script src="/static/tools.js"></script>
+    <script src="/static/servers.js"></script>
     <script src="/static/config.js"></script>
   </body>
 </html>

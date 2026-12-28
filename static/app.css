@@ -1085,3 +1085,178 @@ dialog .row {
     padding: 18px;
   }
 }
+/* Server selection and ModDB import */
+#rail #fleetLink {
+  margin-top: 10px;
+  border: 1px solid #ffffff26;
+}
+#fleetNum {
+  margin-left: auto;
+  color: #bed6cb;
+}
+#switcher {
+  max-width: min(33vw, 320px);
+  width: auto;
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 10px;
+}
+#switcher:not([hidden]) + #connection {
+  margin-left: 8px;
+}
+.welcome {
+  margin-bottom: 20px;
+}
+.intro p {
+  margin-bottom: 0;
+}
+#serverCards {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+}
+.instance {
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.instance.selected {
+  border-color: #72aa95;
+  box-shadow: inset 0 3px 0 var(--pine);
+}
+.instance .row,
+.importBox .row {
+  padding: 0;
+  min-height: 36px;
+  border: none;
+  justify-content: start;
+}
+.instance .row button,
+.importBox .row button {
+  margin-left: auto;
+}
+.instance h2 {
+  margin-top: 10px;
+  font-size: 21px;
+}
+.instance .tools {
+  margin-top: auto;
+  padding-top: 20px;
+}
+.instance p {
+  margin: 5px 0;
+}
+.instance small,
+.importBox small,
+.serverStatus {
+  color: var(--sub);
+  font-size: 13px;
+}
+.serverStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#newPort {
+  min-width: 80px;
+}
+#prompt .two label:has(#newPort) {
+  flex: 0 0 100px;
+}
+#bootServers {
+  padding: 1px 16px;
+  background: var(--soft);
+  border-radius: 8px;
+}
+#bootServers label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.importBox {
+  padding: 18px 22px;
+  margin-bottom: 18px;
+  border-color: #90b7a5;
+}
+.importBox .tools {
+  justify-content: space-between;
+  margin: 14px 0;
+}
+.importBox textarea {
+  display: block;
+  resize: vertical;
+  margin-top: 10px;
+  font:
+    14px/1.65 Consolas,
+    monospace;
+}
+progress {
+  display: block;
+  width: 100%;
+  height: 7px;
+  margin: 15px 0 8px;
+}
+.review,
+.issues {
+  max-height: 320px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.review > div {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(80px, 18%) minmax(70px, 16%) 112px;
+  border-bottom: 1px solid var(--edge);
+  padding: 10px 0;
+  font-size: 13px;
+}
+.review a {
+  color: var(--pine);
+  font-weight: 600;
+  text-decoration: none;
+}
+.review a:hover {
+  text-decoration: underline;
+}
+.review .pill {
+  justify-self: end;
+}
+.earlier,
+.importBox .caution {
+  color: #925209;
+}
+.caution,
+.issues {
+  background: #fff4dc;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.issues {
+  background: #fff0e9;
+  color: #8d3325;
+}
+@media (max-width: 780px) {
+  #switcher:not([hidden]) {
+    max-width: 51vw;
+    flex: 1;
+    margin-left: 0;
+  }
+  header:has(#switcher:not([hidden])) #crumb {
+    display: none;
+  }
+  #switcher:not([hidden]) + #connection {
+    margin-left: auto;
+  }
+  .review > div {
+    grid-template-columns: 1fr 1fr;
+  }
+  .review .pill {
+    justify-self: start;
+  }
+  .importBox {
+    padding: 12px;
+  }
+}
