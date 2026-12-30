@@ -146,11 +146,14 @@ function modView() {
     heading(
       "Mod manager",
       "Installed ZIPs and assemblies in this server’s Mods folder.",
-      button("Export PDF", "pdf", "download") + button("Paste ModDB links", "paste", "plus", "primary"),
+      button("Export PDF", "pdf", "download") +
+        button("Export links (.txt)", "links", "download") +
+        button("Paste ModDB links", "paste", "plus", "primary"),
     ) +
-    `<div id="importPanel" hidden></div><input id="files" type="file" accept=".zip" multiple hidden><button class="drop" id="drop" data-do="add">${icon("upload")}<span><b>Drop mod ZIPs here</b> or browse files<small>Install trusted files only. Mods can execute code on the host.</small></span></button>
+    `<div id="modUpdates"></div><div id="importPanel" hidden></div><input id="files" type="file" accept=".zip" multiple hidden><button class="drop" id="drop" data-do="add">${icon("upload")}<span><b>Drop mod ZIPs here</b> or browse files<small>Install trusted files only. Mods can execute code on the host.</small></span></button>
  <div class="toolbar">${search("modSearch", "Search mods or authors")}<select id="side" aria-label="Filter by side">${options({ all: "All sides", Universal: "Universal", Server: "Server", Client: "Client", Unknown: "Unknown" }, modFilter)}</select><b id="shown"></b></div>
  <div class="panel table" id="modRows"></div><p class="muted">Keep player copies and any separate pack manifests in sync. Changes here affect this server’s Mods folder only.</p>`;
+  renderUpdates();
   resumePlan();
   $("modSearch").oninput = modRows;
   $("side").onchange = (e) => {
@@ -214,18 +217,48 @@ handle.add = () => {
   $("files").value = "";
   $("files").click();
 };
-handle.pdf = async () => {
-  const button = q('[data-do="pdf"]');
+handle.pdf = () => exportMods("pdf");
+handle.links = () => exportMods("links");
+async function exportMods(format) {
+  const button = q(`[data-do="${format}"]`);
   const label = button.innerHTML;
   button.disabled = true;
   button.textContent = "Looking up ModDB pages…";
   try {
-    await download("report", "StoryKeeper-mods.pdf");
+    if (format === "pdf") return await download("report", "StoryKeeper-mods.pdf");
+    const { text, count, missing, status, limit } = await api("report/links");
+    if (!button.isConnected) return;
+    if (status === "offline") return toast("ModDB is offline and no catalog is cached. Try again later.", true);
+    if (!count)
+      return toast(missing.length ? "No installed files have a unique ModDB match." : "No mods to export.", true);
+    const warnings = [
+      status === "stale" && "ModDB is offline. These links use an older catalog.",
+      count > limit && `Paste in smaller groups. The importer accepts ${limit} projects including dependencies per batch.`,
+      missing.length && `Skipped ${missing.length} files without a unique ModDB match. ${missing.map(esc).join(", ")}`,
+    ].filter(Boolean);
+    modal(
+      "Export ModDB links",
+      `<p>Paste these ${count} project link${count === 1 ? "" : "s"} into <b>Mod manager → Paste ModDB links</b>. The target server chooses compatible versions, which may differ from yours.</p>
+      ${warnings.map((w) => `<div class="note">${w}</div>`).join("")}
+      <textarea id="exportText" rows="7" readonly spellcheck="false" aria-label="Exported ModDB links">${esc(text)}</textarea>
+      <button type="button" class="link" id="copyLinks">Copy links</button>`,
+      "Download .txt",
+      () => saveBlob(new Blob([text], { type: "text/plain;charset=utf-8" }), "StoryKeeper-mod-links.txt"),
+    );
+    $("copyLinks").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("ModDB links copied");
+      } catch {
+        $("exportText").select();
+        toast("Links selected. Press Ctrl+C to copy.");
+      }
+    };
   } finally {
     button.innerHTML = label;
     button.disabled = false;
   }
-};
+}
 handle.remove = (i) => {
   const m = mods[i],
     deps = mods.filter((k) => k.deps.includes(m.id)).map((k) => k.name);
@@ -252,7 +285,7 @@ function setupView() {
       "Manage the local server process and startup behavior.",
       button("Create new server", "newserver", "plus", "primary")+button("Exit StoryKeeper", "exit", "close"),
     ) +
-    `<div class="settingsgrid"><article class="panel form"><h2>${icon("folder")}Connect existing server</h2>
+    `<div id="wrapperUpdates"></div><div class="settingsgrid"><article class="panel form"><h2>${icon("folder")}Connect existing server</h2>
  <p>Use a dedicated profile with its own serverconfig.json. Stop other copies of the server before connecting.</p>
  <label>Server profile or pack folder<input id="profile" value="${esc(state.configured ? state.profile : "")}" placeholder="Path to Profile"></label>
  <label>Vintage Story installation<input id="game" value="${esc(state.game)}"></label>
@@ -266,6 +299,7 @@ function setupView() {
  <div id="bootServers">${state.servers.map(s=>`<label class="check"><input type="checkbox" name="boot" value="${esc(s.id)}" ${(startup.targets||[state.id]).includes(s.id)?"checked":""}> ${esc(s.name)} · ${esc(s.port)}</label>`).join("")}</div>
  <p id="bootHelp"></p>${button("Save startup settings", "startup", "save", "primary")}</fieldset>
  ${state.windows ? "" : "<small>Task Scheduler is available on Windows hosts only.</small>"}</article></div>`;
+  renderUpdates();
   $("startup").onchange = () => {
     const mode = $("startup").value;
     $("auto").disabled = mode === "off";

@@ -1,5 +1,6 @@
 """Isolated Vintage Story installations and persistent, independently running servers."""
 
+import ipaddress
 import os
 import re
 import shutil
@@ -43,6 +44,17 @@ def directory(value):
 def game_path(value):
     game = directory(value)
     return game.parent if game.is_file() else game
+
+
+def local_only(address):
+    address = str(address or "").strip().lower()
+    if address.rstrip(".") == "localhost":
+        return True
+    try:
+        ip = ipaddress.ip_address(address.strip("[]"))
+    except ValueError:
+        return False
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
 
 
 def free_port(port):
@@ -150,6 +162,9 @@ class Fleet:
         )
 
     def _add(self, m):
+        from .updates import ModUpdates
+
+        m.updates = ModUpdates(m)
         m.fleet = self
         self.members[m.state.name] = m
         if self.running:
@@ -200,6 +215,10 @@ class Fleet:
                         profile=str(m.profile),
                         game=str(m.game),
                         port=port,
+                        ip=cfg.get("Ip") or "All interfaces",
+                        localOnly=local_only(cfg.get("Ip")),
+                        upnp=cfg.get("Upnp") is True,
+                        updates=len(m.updates.data["items"]),
                         status=m.status,
                         busy=m.busy,
                         available=bool(cfg),
@@ -259,6 +278,7 @@ class Fleet:
                 with m.lock:
                     m.ensure_idle()
                     m.activate(profile, game)
+                    m.updates.reset()
             self.default = m.state.name
             self.save()
             return self.default
@@ -333,6 +353,8 @@ class Fleet:
         self.running = True
         for m in self.members.values():
             threading.Thread(target=m.loop, daemon=True).start()
+            if m.updates.choice:
+                m.updates.start()
         if auto:
             for key in self.targets() or [self.default]:
                 if key not in self.members:
@@ -346,7 +368,7 @@ class Fleet:
                 except Exception as exc:
                     m.notice("Automatic start failed · " + str(exc))
 
-    def request_exit(self):
+    def request_exit(self, before_exit=None):
         with self.lock:
             from contextlib import ExitStack
 
@@ -354,11 +376,14 @@ class Fleet:
                 for m in self.members.values():
                     locks.enter_context(m.lock)
                 if self.creating or any(
-                    m.proc or m.busy for m in self.members.values()
+                    m.proc or m.busy or m.shutting or m.status != "offline"
+                    for m in self.members.values()
                 ):
                     raise ValueError(
                         "Stop all servers and finish active operations before exiting."
                     )
+                if before_exit:
+                    before_exit()
                 for m in self.members.values():
                     m.shutting = True
                 threading.Timer(0.5, self.done.set).start()

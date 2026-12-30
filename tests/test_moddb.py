@@ -8,6 +8,7 @@ from pypdf import PdfReader
 import app
 from keeper import moddb
 from keeper.files import write_json
+from keeper.importer import parse_list
 from keeper.server import Manager
 
 
@@ -79,3 +80,42 @@ def test_exported_annotations_and_privacy(tmp_path, monkeypatch):
             annotation["/A"]["/URI"] == f"https://mods.vintagestory.at/show/mod/{asset}"
         )
         assert annotation["/Rect"][0] < 73 < annotation["/Rect"][2] < 292
+
+
+def test_link_export_round_trip_and_omissions(tmp_path, monkeypatch):
+    profile = tmp_path / "Profile"
+    write_json(profile / "serverconfig.json", {"WorldConfig": {}})
+    manager = Manager(tmp_path / "home", profile, tmp_path / "game")
+    rows = [
+        dict(id=mid, file=f"{mid}.zip")
+        for mid in ("Alpha", "beta", "oldalpha", "unknown")
+    ] + [dict(id="", file="unidentified.dll")]
+    monkeypatch.setattr(manager.lib, "mods", lambda: rows)
+    monkeypatch.setattr(
+        moddb, "fetch_index", lambda: {"alpha": 9, "beta": 38, "oldalpha": 9}
+    )
+    client = app.build_api(manager, "test", 8477).test_client()
+    url = "http://127.0.0.1:8477/api/report/links"
+    assert client.get(url).status_code == 401
+    data = client.get(url, headers={"X-StoryKeeper": "test"}).get_json()
+    assert data["count"] == 2
+    assert data["missing"] == ["unknown.zip", "unidentified.dll"]
+    assert data["text"].splitlines() == [
+        "https://mods.vintagestory.at/show/mod/9",
+        "https://mods.vintagestory.at/show/mod/38",
+    ]
+    assert parse_list(data["text"]) == ["show/mod/9", "show/mod/38"]
+
+
+def test_link_export_without_catalog(tmp_path, monkeypatch):
+    profile = tmp_path / "Profile"
+    write_json(profile / "serverconfig.json", {"WorldConfig": {}})
+    manager = Manager(tmp_path / "home", profile, tmp_path / "game")
+    monkeypatch.setattr(manager.lib, "mods", lambda: [dict(id="demo", file="demo.zip")])
+    monkeypatch.setattr(moddb, "fetch_index", Mock(side_effect=OSError()))
+    client = app.build_api(manager, "test", 8477).test_client()
+    data = client.get(
+        "http://127.0.0.1:8477/api/report/links", headers={"X-StoryKeeper": "test"}
+    ).get_json()
+    assert data["status"] == "offline" and data["text"] == ""
+    assert data["missing"] == ["demo.zip"]

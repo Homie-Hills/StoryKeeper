@@ -38,6 +38,20 @@ def first(tmp_path):
     return make_manager(tmp_path, "Valley", 42420)
 
 
+@pytest.mark.parametrize(
+    "address,local",
+    [("127.0.0.1", True), ("::1", True), ("localhost", True), (None, False), ("192.168.1.9", False)],
+)
+def test_network_hints_follow_profile(first, address, local):
+    fleet = Fleet(first)
+    assert fleet.listing()[0]["port"] == 42420
+    write_json(first.profile / "serverconfig.json", dict(Ip=address, Port=44001, Upnp=True))
+    server = fleet.listing()[0]
+    assert server["port"] == 44001 and server["localOnly"] is local
+    assert server["ip"] == (address or "All interfaces")
+    assert server["upnp"] is True
+
+
 def test_create_runtime_and_isolation(first, tmp_path, monkeypatch):
     target = tmp_path / "New server"
     (first.game / "Mods/personal.zip").touch()

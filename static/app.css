@@ -217,11 +217,61 @@ h3 {
   color: var(--gold);
 }
 #modcount {
+  white-space: nowrap;
   margin-left: auto;
   background: #ffffff14;
   font-size: 12px;
   padding: 1px 7px;
   border-radius: 6px;
+}
+#rail [data-go="mods"] {
+  gap: 9px;
+  white-space: nowrap;
+}
+#rail #wrapperNotice,
+#modcount.hasUpdates {
+  background: var(--gold);
+  color: var(--ink);
+  font-weight: 650;
+}
+.updateBox {
+  margin-bottom: 18px;
+  padding: 18px 22px;
+  overflow-wrap: anywhere;
+}
+.updateBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.updateBox h2 .ic,
+.updateBox .tools a,
+.instance .updateCount {
+  color: var(--pine);
+  font-weight: 600;
+}
+.updateBox .tools a {
+  margin-right: 6px;
+}
+.updateBox p,
+.instance .updateCount {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.updateBox .review,
+.updateBox .updateActions {
+  margin-top: 14px;
+}
+.updateBox .review {
+  border-top: 1px solid var(--edge);
+}
+.updateBox small {
+  color: var(--sub);
+}
+#prompt .check:has(#autoMods) {
+  white-space: normal;
 }
 .foot {
   margin-top: auto;
@@ -383,6 +433,33 @@ header {
 }
 .hero button:disabled {
   opacity: 0.6;
+}
+.forward {
+  padding: 4px 9px;
+  border-radius: 7px;
+  background: var(--soft);
+  vertical-align: middle;
+}
+.forwardRule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding: 14px;
+  background: var(--soft);
+  color: var(--pine);
+  border-radius: 10px;
+}
+.forwardRule strong {
+  margin-left: auto;
+}
+#exportText {
+  width: 100%;
+  font: 13px/1.65 Consolas, monospace;
+  white-space: pre;
+}
+dialog .note {
+  overflow-wrap: anywhere;
 }
 .metrics,
 .columns,

@@ -25,6 +25,30 @@ function renderSwitcher() {
   el.onchange = () => selectServer(el.value);
 }
 
+function forwardingButton(server) {
+  if (!server?.available) return "Network settings unavailable";
+  const { id, ip, port, localOnly } = server;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return "Check the game port in Server settings";
+  return `${localOnly ? "Local only · " : ""}${esc(ip)} &nbsp; ${button(
+    `Port forwarding · ${port} TCP + UDP`,
+    "forward:" + id, "arrow", "link forward",
+  )}`;
+}
+handle.forward = (id) => {
+  const s = state.servers.find((server) => server.id === id);
+  if (!s?.available) return toast("Network settings unavailable.", true);
+  const port = esc(s.port);
+  $("content").innerHTML = `
+    <div class="row"><h2>Port forwarding</h2>${ib("Close", "cancel", "close")}</div>
+    <p><b>${esc(s.name)}</b> · ${esc(s.ip)}</p>
+    ${s.localOnly ? `<div class="note"><b>Local only.</b> Forwarding alone won’t let others connect. To host for other players, stop this server and set <b>Ip</b> under <b>Server settings → Network &amp; access</b> to this PC’s LAN address. Review your whitelist and authentication before restarting.</div>` : ""}
+    <div class="forwardRule"><span>External <b>${port}</b></span>${icon("arrow")}<span>Internal <b>${port}</b></span><strong>TCP + UDP</strong></div>
+    <p>For internet play behind a router, forward both protocols to the server PC’s LAN address. Use one rule per protocol if needed. Allow inbound game traffic on this port in the host firewall.</p>
+    ${s.upnp ? "<p>UPnP is enabled. Check for an existing mapping before adding a manual rule.</p>" : ""}
+    <p>LAN play needs no router forwarding. Keep the StoryKeeper dashboard private. These instructions don’t change or test your network.</p>
+    <div class="tools end">${button("Done", "cancel", "", "primary")}</div>`;
+  $("modal").showModal();
+};
 function serversView() {
   const actions =
     button("Connect existing", "setup", "folder") +
@@ -50,8 +74,9 @@ function renderServers() {
       return `<article class="panel instance ${active ? "selected" : ""}">
     <div class="row"><span class="serverStatus"><span class="dot ${s.status}"></span>${esc(!s.available ? "Unavailable" : s.busy || pretty(s.status))}</span>
     ${active ? '<span class="pill">Current</span>' : ""}${ib("Disconnect from StoryKeeper", "forget:" + s.id, "close")}</div>
-    <h2>${esc(s.name)}</h2><p>Vintage Story ${esc(s.version || "")} &nbsp; · &nbsp; Port ${esc(s.port)}</p>
+    <h2>${esc(s.name)}</h2><p>Vintage Story ${esc(s.version || "")}<br>${forwardingButton(s)}</p>
     <small>${esc(s.profile)}</small>
+    ${s.updates ? `<small class="updateCount">${s.updates} mod update${s.updates === 1 ? "" : "s"} available</small>` : ""}
     <div class="tools">${button("Manage", "manage:" + s.id, "arrow", "primary", s.available ? "" : "disabled")}
     ${button(on ? "Stop server" : "Start server", "toggle:" + s.id, on ? "stop" : "play", "", !s.available || s.busy || (!on && s.status !== "offline") ? "disabled" : "")}</div>
     </article>`;
@@ -101,7 +126,7 @@ handle.newserver = async () => {
     "Create new server",
     `<p>Copy the dedicated server from your game installation. Your single-player saves and mods stay separate.</p>
   <div class="two"><label>Server name<input id="newName" required maxlength="100" placeholder="Pine Valley"></label>
-  <label>Port<input id="newPort" required type="number" min="1" max="65535" value="${port}"></label></div>
+  <label>Game port (TCP + UDP)<input id="newPort" required type="number" min="1" max="65535" value="${port}"></label></div>
   <label>Vintage Story installation<input id="newGame" required value="${esc(state.windows ? state.source : state.game)}"></label>
   <label>Destination folder<input id="newFolder" required placeholder="${state.windows ? "D:&#92;Servers&#92;Pine Valley" : "/srv/pine-valley"}"></label>
   <p>Use a new or empty folder. StoryKeeper creates Server and Profile inside it. The server starts offline with local access only.</p>

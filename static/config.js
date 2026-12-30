@@ -44,8 +44,8 @@ function serialize() {
   return lines.join("");
 }
 const hints = {
-  Port: "Game port. The dashboard uses its own port.",
-  Ip: "Listening address for the game. 127.0.0.1 is local only.",
+  Port: "For internet hosting behind a router, forward this port for both TCP and UDP to the server PC. Keep the dashboard private.",
+  Ip: "127.0.0.1 accepts local connections only. To host for others, use this PC’s LAN address. An unset address listens on all interfaces.",
   MaxClients: "Maximum number of players allowed online.",
   PassTimeWhenEmpty: "Advance the calendar with no connected players.",
   ServerName: "Shown in the multiplayer server list.",

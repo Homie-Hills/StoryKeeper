@@ -18,6 +18,12 @@ Use **Servers → Connect existing** for a data folder with `serverconfig.json` 
 
 Upgrading from 0.1.x? Stop the game and choose **Wrapper settings → Exit StoryKeeper** before opening the new executable. Your existing profile, schedules and backups stay available under the same Windows account. Launching a second copy while the old one is running reopens the old dashboard. Re-save any Windows startup task if you move the executable.
 
+### Port forwarding
+
+**Overview** and **Servers** show the configured game port and both protocols for each profile. Select **Port forwarding** for details. New servers listen only on the host PC. To allow other players, stop the server and review **Server settings → Network & access**. Set **Ip** to the host’s LAN address, keep authentication enabled and check the whitelist before restarting.
+
+LAN play needs no router forwarding. For internet play behind a router, forward the displayed game port (default 42420) over **TCP and UDP** to the same port on the host’s LAN address. Allow the corresponding inbound game traffic through the host firewall. Never forward the StoryKeeper dashboard. StoryKeeper shows saved settings without changing the network or checking internet reachability. See the [Vintage Story dedicated server guide](https://wiki.vintagestory.at/Guide:Dedicated_Server).
+
 ### Running several servers
 
 Use **Servers** to create or connect more servers. Each needs its own profile, save and port. Use the cards to start or stop individual servers. The header selector changes the server for the current tab. Other servers and their schedules keep running. The dashboard blocks concurrent launches on the same port or save file. Allocate enough memory for each active world.
@@ -39,12 +45,27 @@ In **Wrapper settings**, select **When Windows starts**, check **Start servers a
 | Overview | Start, stop, gracefully restart, save and back up. CPU and memory refer to the game process. Readiness and save notifications use English server log messages. |
 | Live console | Filter output, follow new messages and recall sent commands with the arrow keys. Commands run in Vintage Story. |
 | Schedules | Start, stop, save, restart, back up or run up to 20 game commands in order. Run once, at a minute interval or on selected weekdays. Use a separate earlier announcement for a restart warning. |
-| Mod manager | Paste ModDB links, install required dependencies, drop local ZIPs, search, export a PDF and remove files. |
+| Mod manager | Paste ModDB links, install dependencies, drop local ZIPs, search, export PDF or plain text links and remove files. |
 | Mod settings | Search nested settings by key, value and section. Use Changes to review edits. |
 | Server settings | Edit serverconfig.json and servermagicnumbers.json when present. World options come from the game and installed mods where available. |
 | Backups | Download world and profile backups. Monitor free disk space and keep a separate off-machine copy. |
 
 Schedules follow the **host computer's local time**, independent of the in-game calendar. They run only while StoryKeeper is running. Missed jobs over 90 seconds late are skipped. A conflicting job can be skipped during a backup or restart. The last result is shown beside each schedule. A requested action is a dispatch record. Check console output and backup files for completion.
+
+### Updating StoryKeeper
+
+StoryKeeper checks the [Homie Hills GitHub releases](https://github.com/Homie-Hills/StoryKeeper/releases) when the wrapper starts. A sidebar notice appears for newer Windows builds, including published previews. **Wrapper settings → Check for updates** refreshes the result. Choose **Update** after stopping all managed servers. A confirmation appears before the download.
+
+The Windows build verifies the ZIP against GitHub's SHA-256 digest. A hidden Windows PowerShell helper replaces the executable in its current folder and relaunches StoryKeeper with the same storage directory and dashboard port. The folder must be writable. A copy of the old executable stays beside the new one with a `.previous.exe` suffix. Extra files such as the README stay unchanged. The helper attempts recovery on a launch failure and records failures in `update-error.txt` in wrapper storage. Use the new dashboard tab after restart. Servers stay stopped until started manually or by a schedule. Source users update through Git.
+
+### Updating installed mods
+
+1. Select the server and open **Mod manager → Update settings**. Launch checks are off by default for each profile. Enable them and choose **Latest stable** or a complete game version such as `1.22.8`. Saving starts a check, and the preference applies each time the wrapper starts, including background startup.
+2. **Check now** works on demand, including while the server is running. With launch checks disabled it uses the detected installed game. Latest follows the [stable Vintage Story feed](https://api.vintagestory.at/stable.json). Checking requests project metadata from ModDB, so ModDB can see which projects are checked. The check downloads no mod ZIPs.
+3. Review the versions and ModDB links. The installed mod ID and version must appear in the ModDB release history. An update must be newer and explicitly tagged for the target game version. Stable mod installations skip preview releases. If the game on disk differs from the target, installation is blocked. StoryKeeper never upgrades Vintage Story itself.
+4. Back up the world and stop the selected server. Select trusted updates and choose **Update selected**. StoryKeeper checks the release again, validates each ZIP, verifies mod IDs and versions, and checks declared minimum dependencies against the resulting set before replacing files. Include required dependency updates together. Install missing dependencies separately. The author supplies the game tag. Test updates on a copy of your world before deployment.
+
+Original ZIPs are retained under `previous-mods` in that server's StoryKeeper storage folder. To roll back, stop the server, remove the replacement files, then add the retained ZIPs through Mod manager. Restore a matching world backup if the updates changed saved data.
 
 ### Importing ModDB links
 
@@ -61,6 +82,12 @@ Choose **Check list**. StoryKeeper contacts ModDB for its catalog, individual pr
 - Dependencies come from each archive's root `modinfo.json`. StoryKeeper follows them recursively, deduplicates IDs and checks minimum versions. The game supplies the built-in game, creative and survival modules. Check optional and undocumented requirements manually.
 - Installed IDs are preserved. A missing or ambiguous dependency, incompatible installed version, client-only project or failed ZIP check blocks the batch. Edit the links or resolve the conflict and check again.
 - Allow up to 200 projects including dependencies, 256 MiB per archive and 768 MiB per batch. Install trusted projects only. Server changes do not update external pack manifests or player ZIPs.
+
+### Exporting links for another server
+
+Choose **Mod manager → Export links (.txt)** on the source server. Review any unmatched files, then choose **Copy links** or **Download .txt**. Paste the text into **Mod manager → Paste ModDB links** on the target server. The list covers the whole inventory regardless of search filters. It contains one unique ModDB project URL per line. Each import supports up to 200 projects including dependencies.
+
+Links identify projects. The importer selects compatible releases for the target game version, so review the preview if exact versions matter. Keep backups for exact ZIPs, custom mods and settings. Files without a unique match are omitted and reported in the dialog.
 
 ### Clickable PDF inventories
 

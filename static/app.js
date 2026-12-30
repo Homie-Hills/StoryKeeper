@@ -132,8 +132,10 @@ async function api(path, body, file = false, target = serverId) {
   return r.json();
 }
 async function download(path, name) {
-  const blob = await api(path, undefined, true),
-    a = document.createElement("a");
+  saveBlob(await api(path, undefined, true), name);
+}
+function saveBlob(blob, name) {
+  const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
   a.click();
@@ -194,6 +196,7 @@ async function refresh() {
     serverId = r.id;
     sessionStorage.setItem("server:" + token,serverId);
     renderSwitcher();
+    renderUpdates();
     if (page==="servers" && $("serverCards")) renderServers();
     seq = r.seq;
     logs = logs.concat(r.logs).slice(-1200);
@@ -257,8 +260,6 @@ function dashboard() {
   const {
     status,
     world,
-    ip,
-    port,
     uptime,
     memory,
     cpu,
@@ -277,7 +278,7 @@ function dashboard() {
   ];
   $("overview").innerHTML =
     `<div class="hero"><div class="badge"><span class="dot ${status}"></span>${esc(busy || pretty(status))}</div>
- <h1>${esc(configured ? name : "Welcome to StoryKeeper")}</h1><p>${configured ? esc(world) + " &nbsp; · &nbsp; " + esc(ip) + ":" + esc(port) : "Connect your Vintage Story server profile to get started."}</p>
+ <h1>${esc(configured ? name : "Welcome to StoryKeeper")}</h1><p>${configured ? esc(world) + " &nbsp; · &nbsp; " + forwardingButton(state.servers.find((s) => s.id === state.id)) : "Connect your Vintage Story server profile to get started."}</p>
  <div class="tools">${configured ? controls() : button("Create new server", "newserver", "plus", "sun") + button("Connect existing", "setup", "folder")}</div></div>
  <div class="metrics">${cards.map(([k, label, value]) => `<div class="metric"><div>${icon(k)}${label}</div><b>${esc(value)}</b></div>`).join("")}</div>`;
   const soon = jobs

@@ -152,6 +152,28 @@ def select_release(releases, version, mid):
     return max(candidates, key=lambda item: item[0])[1:]
 
 
+def download_release(release, mid):
+    url = release.get("mainfile", "")
+    if not url.startswith(BASE + "/download/"):
+        raise ValueError("Unrecognized ModDB download URL.")
+    data = fetch(url, 256 * 1024**2)
+    meta = validate_zip(data)
+    if meta["id"].lower() != mid or mid in BUILTINS:
+        raise ValueError("ZIP ID does not match the selected project.")
+    if meta["side"] == "Client":
+        raise ValueError("Client-only file.")
+    if meta["version"] != release["modversion"] and version_key(
+        meta["version"]
+    ) != version_key(release["modversion"]):
+        raise ValueError(
+            f"ZIP version {meta['version']} differs from ModDB {release['modversion']}."
+        )
+    filename = release["filename"]
+    if not re.fullmatch(r"[\w][\w .()+-]{0,160}\.zip", filename, re.I):
+        filename = f"{mid}_{release['fileid']}.zip"
+    return meta, filename, data
+
+
 class Catalog:
     def __init__(self, rows):
         self.pages = {}
@@ -255,24 +277,7 @@ class Plan:
             if mid in self.current:
                 return self.current[mid], None, None
         release, tag = select_release(releases, self.version, mid)
-        url = release.get("mainfile", "")
-        if not url.startswith(BASE + "/download/"):
-            raise ValueError("Unrecognized ModDB download URL.")
-        data = fetch(url, 256 * 1024**2)
-        meta = validate_zip(data)
-        if meta["id"].lower() != mid or mid in BUILTINS:
-            raise ValueError("ZIP ID does not match the selected project.")
-        if meta["side"] == "Client":
-            raise ValueError("Client-only file.")
-        if meta["version"] != release["modversion"] and version_key(
-            meta["version"]
-        ) != version_key(release["modversion"]):
-            raise ValueError(
-                f"ZIP version {meta['version']} differs from ModDB {release['modversion']}."
-            )
-        filename = release["filename"]
-        if not re.fullmatch(r"[\w][\w .()+-]{0,160}\.zip", filename, re.I):
-            filename = f"{mid}_{release['fileid']}.zip"
+        meta, filename, data = download_release(release, mid)
         sha = digest(data)
         with self.lock:
             self.total += len(data)

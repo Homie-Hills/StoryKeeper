@@ -18,18 +18,20 @@ from werkzeug.exceptions import HTTPException
 
 from keeper.files import write_json
 from keeper.fleet import Fleet, directory, game_path, game_version
-from keeper.importer import Plan, parse_list
+from keeper.importer import MAX_FILES, Plan, parse_list
 from keeper.moddb import ModDB
 from keeper.report import inventory
+from keeper.selfupdate import WrapperUpdates
 from keeper.server import Manager, read
 from keeper.windows import register
 
 BASE = Path(__file__).resolve().parent
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 
 
-def build_api(manager, token, port):
+def build_api(manager, token, port, updates=None):
     fleet = manager if isinstance(manager, Fleet) else Fleet(manager)
+    wrapper = updates or WrapperUpdates(fleet, VERSION, port)
 
     def selected():
         return fleet.get(request.headers.get("X-Server"))
@@ -86,6 +88,8 @@ def build_api(manager, token, port):
             gameVersion=game_version(m.game),
             source=str(Path(os.environ.get("APPDATA", Path.home())) / "Vintagestory"),
             installing=fleet.creating,
+            wrapper=wrapper.public(),
+            updates=m.updates.public(),
         )
         return jsonify(data)
 
@@ -151,6 +155,41 @@ def build_api(manager, token, port):
         fleet.request_exit()
         return jsonify(message="StoryKeeper closed. You can close this tab.")
 
+    @app.post("/api/wrapper/check")
+    def check_wrapper():
+        wrapper.check()
+        return jsonify(wrapper.public())
+
+    @app.post("/api/wrapper/update")
+    def update_wrapper():
+        wrapper.install(request.get_json()["version"])
+        return jsonify(message="Update verified. StoryKeeper is restarting.")
+
+    @app.post("/api/updates/settings")
+    def update_settings():
+        m = selected()
+        body = request.get_json()
+        if not (m.profile / "serverconfig.json").is_file():
+            raise ValueError("Connect a server first.")
+        if type(body.get("enabled")) is not bool or (
+            body["enabled"] and not body.get("target")
+        ):
+            raise ValueError("Choose Latest or a numbered game version.")
+        m.updates.configure(body["target"] if body["enabled"] else "")
+        return jsonify(m.updates.public())
+
+    @app.post("/api/updates/check")
+    def check_mods():
+        m = selected()
+        m.updates.start()
+        return jsonify(m.updates.public())
+
+    @app.post("/api/updates/install")
+    def install_updates():
+        body = request.get_json()
+        backup = selected().updates.install(body["token"], body["ids"])
+        return jsonify(message="Mods updated. Originals saved in " + backup)
+
     @app.post("/api/moddb/check")
     def check_list():
         m = selected()
@@ -191,6 +230,7 @@ def build_api(manager, token, port):
             if not getattr(m, "plan", None):
                 raise ValueError("Check the list first.")
             count = m.plan.commit(request.get_json()["token"])
+            m.updates.reset()
             m.plan = None
         return jsonify(message=f"Installed {count} mod file(s)")
 
@@ -207,12 +247,31 @@ def build_api(manager, token, port):
             return jsonify(m.lib.mods())
 
     @app.get("/api/report")
+    @app.get("/api/report/links")
     def report():
         m = selected()
         with m.lock:
             title, mods = m.summary(0)["name"], m.lib.mods()
         # Keep network I/O outside the game process and scheduler lock.
         links, status = moddb.lookup(mods)
+        if request.path.endswith("/links"):
+            # Preserve inventory order and emit one URL per project, even if
+            # multiple local IDs resolve to the same ModDB page.
+            pages = {}
+            missing = []
+            for mod in mods:
+                url = links.get(mod["id"].casefold())
+                if url:
+                    pages[url] = None
+                else:
+                    missing.append(mod["file"])
+            return jsonify(
+                text="".join(url + "\n" for url in pages),
+                count=len(pages),
+                missing=missing,
+                status=status,
+                limit=MAX_FILES,
+            )
         data = inventory(title, mods, links, status)
         return send_file(
             io.BytesIO(data),
@@ -230,6 +289,7 @@ def build_api(manager, token, port):
             if not (m.profile / "serverconfig.json").is_file():
                 raise ValueError("Connect a profile first.")
             count = m.lib.install(files)
+            m.updates.reset()
             m.notice(f"Installed {count} mod file(s)")
         return jsonify(message="Installed " + str(count) + " mod file(s)")
 
@@ -240,6 +300,7 @@ def build_api(manager, token, port):
         with m.lock:
             m.ensure_idle()
             path = m.lib.remove(data["file"], data["stamp"])
+            m.updates.reset()
             m.notice("Removed " + data["file"])
         return jsonify(message="Removed. Recovery copy in " + str(Path(path).parent))
 
@@ -348,10 +409,11 @@ def run():
     if game.is_file():
         game = game.parent
     manager = Fleet(Manager(home, profile, game))
+    updates = WrapperUpdates(manager, VERSION, port)
     token = secrets.token_urlsafe(32)
     link = url + "#" + token
     svc = create_server(
-        build_api(manager, token, port),
+        build_api(manager, token, port, updates),
         host="127.0.0.1",
         port=port,
         threads=6,
@@ -369,6 +431,7 @@ def run():
         if not args.no_browser:
             webbrowser.open(link)
     manager.run(args.start)
+    updates.check()
     signal.signal(signal.SIGTERM, lambda *_: manager.done.set())
     try:
         while not manager.done.is_set():
